@@ -1,0 +1,36 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["changes", "checks", "open_issues", "look_at"],
+  "properties": {
+    "changes": {
+      "type": "array",
+      "description": "One entry per numbered item in the brief: what was done and which files changed",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "what", "files"],
+        "properties": {
+          "id": {"type": "string", "description": "The item number from the brief"},
+          "what": {"type": "string", "description": "What was done, one sentence"},
+          "files": {"type": "array", "items": {"type": "string"}}
+        }
+      }
+    },
+    "checks": {
+      "type": "array",
+      "description": "Checks actually run: command and result. Leave out anything not run",
+      "items": {"type": "string"}
+    },
+    "open_issues": {
+      "type": "array",
+      "description": "Not done, couldn't be done, unsure, or assumptions made",
+      "items": {"type": "string"}
+    },
+    "look_at": {
+      "type": "array",
+      "description": "Places to check closely in the browser, the rendered output or a real run",
+      "items": {"type": "string"}
+    }
+  }
+}

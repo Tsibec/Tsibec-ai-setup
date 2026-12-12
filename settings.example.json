@@ -1,0 +1,32 @@
+{
+  "includeCoAuthoredBy": false,
+  "env": {
+    "ASK_PUBLIC_REPOS": "YourName-,your-public-repo",
+    "ASK_PROTECT": "~/Projects"
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/.claude/hooks/ask-before-heavy.py",
+            "statusMessage": "Checking for deploys and big downloads"
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/.claude/hooks/memory-recall.py",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}
