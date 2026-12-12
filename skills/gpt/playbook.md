@@ -6,7 +6,7 @@ For Claude: read this before handing work to GPT (Codex) or Gemini (agy). The tw
 
 | | Doing the work | Reviewing, advising |
 |---|---|---|
-| GPT | `gpt-6.3-astra` + medium (the scripts' default). Code changes in write mode (`ask.sh -W`, edits in its own worktree); bulk checks and plans read-only | Same model and effort via `review.sh`: reviews changes |
+| GPT | `gpt-6.3-astra` + low (`ask.sh`'s default; high only when the user specifically asks). Code changes in write mode (`ask.sh -W`, edits in its own worktree); bulk checks and plans read-only | Same model + medium: `review.sh` defaults to medium; for reviews through `ask.sh`, `-b` switches to medium automatically, otherwise pass `-e medium` |
 | Gemini | `gemini-4-neon-high`: copy, ideas (`-c` creative mode), second opinions, clicking through pages with `-b` | `gemini-4-carbon-medium` (the default with images or video): looking at images and reviewing video; if it can't tell, retry with `-m gemini-4-carbon-high`; if still stuck even with `-k`, re-send the video to neon-high. Text-only reviews: `-m gemini-4-carbon-high`. Page checks: `-b` |
 
 - Claude itself: splits the work, writes briefs, reads the changes and reports, merges into the project, reports to the user. Clicking through pages is also handed to them (`-b`); Claude doesn't click through everything itself.
@@ -33,7 +33,7 @@ GPT works like a scalpel: what isn't written isn't done, anything vague gets the
 4. **Limits**: which details it decides itself; **everything the user has settled that must not change, item by item** (exact copy, links, size values; pick the ones most likely to get broken); what not to do. For browser-rendered output, write "don't run a browser or Playwright; Claude will run it" (`ask.sh -W` already adds a no-GUI note).
 5. **How it counts as done**: checkable statements ("no horizontal scroll at 390px wide", "the script passes a syntax check"). Have it run every check it can in the worktree and put the results in `checks` in the JSON report.
 
-Use the scripts' default effort, medium.
+Use `ask.sh`'s default effort, low.
 
 **After a write-mode answer:**
 

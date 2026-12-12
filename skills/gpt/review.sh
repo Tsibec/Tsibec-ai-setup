@@ -4,7 +4,7 @@
 #   -u review uncommitted changes (default); -b review everything relative to a branch; -c review one commit
 set -u
 CODEX=${CODEX_BIN:-codex}
-out="" dir=$PWD model=${GPT_MODEL:-gpt-6.3-astra} effort=medium timeout=1200 target=(--uncommitted)
+out="" dir=$PWD model=${GPT_MODEL:-gpt-6.3-astra} effort=medium timeout=1200 target=(--uncommitted)  # routine review: medium; pass -e high only when the user asks for it
 tdesc="Review the uncommitted changes in the working tree (git diff HEAD, plus untracked new files)."
 while getopts "o:C:ub:c:m:e:t:" opt; do
   case $opt in

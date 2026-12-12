@@ -16,7 +16,7 @@
 set -u
 CODEX=${CODEX_BIN:-codex}
 here=${0:A:h}
-out="" dir=$PWD model=${GPT_MODEL:-gpt-6.3-astra} effort=medium timeout=1200 prompt_file="" images=() browser=() search=()
+out="" dir=$PWD model=${GPT_MODEL:-gpt-6.3-astra} effort="" timeout=1200 prompt_file="" images=() browser=() search=()
 write=0 resume="" schema=""
 while getopts "o:C:m:e:i:t:f:bwWr:j:" opt; do
   case $opt in
@@ -31,6 +31,8 @@ while getopts "o:C:m:e:i:t:f:bwWr:j:" opt; do
 done
 shift $((OPTIND - 1))
 [[ -z $out ]] && { echo "Missing -o answer file" >&2; exit 2; }
+# Default effort: low for work; medium with -b (a page check counts as review); pass -e high only when the user asks for it
+[[ -z $effort ]] && { (( ${#browser} )) && effort=medium || effort=low; }
 if [[ -n $prompt_file ]]; then prompt=$(<"$prompt_file"); else prompt="$*"; fi
 [[ -z $prompt ]] && { echo "Missing prompt" >&2; exit 2; }
 mkdir -p "${out:h}"

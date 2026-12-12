@@ -24,7 +24,7 @@ The scripts live in `~/.claude/skills/gpt/` (macOS, zsh). Run them with Bash usi
 - `-r session_id`: continue the last round; for a revision only say what to change. The session id is printed after every run. In write mode, set `-C` to the worktree path when continuing.
 - Without `-W` it's read-only: GPT can read the project and run read-only commands but can't change files. Use this for questions, plans and bulk checks.
 - `-C dir`: GPT's working folder. It reads the files there itself (including the project's CLAUDE.md), so don't paste code into the prompt.
-- `-m model` / `-e effort`: defaults to `gpt-6.3-astra` + `medium` (override with `GPT_MODEL`). Available models are in `~/.codex/models_cache.json`.
+- `-m model` / `-e effort`: model defaults to `gpt-6.3-astra` (override with `GPT_MODEL`). Effort: `ask.sh` defaults to `low` (`medium` with `-b`); for review work through `ask.sh` (second opinions, read-only reviews) pass `-e medium`; `review.sh` defaults to `medium`; pass `high` only when the user specifically asks for it. Available models are in `~/.codex/models_cache.json`.
 - `-j schema.json`: answer in that JSON format (the answer file is JSON).
 - `-w`: live web search, for official docs and community threads.
 - `-i image`: attach images (repeatable). For video, use `/gemini`.
