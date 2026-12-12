@@ -1,5 +1,7 @@
 # Tsibec-ai-setup
 
+[中文](README.zh-CN.md)
+
 The rules, hooks and skills I give Claude Code, plus the matching rules for Codex and Gemini, so all three work the same way. It's what keeps my AI agents doing what I actually want. Copy what's useful and change the rest.
 
 ## What's inside
