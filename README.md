@@ -22,7 +22,7 @@ The rules, hooks and skills I give Claude Code, plus the matching rules for Code
 ## Install
 
 ```bash
-git clone https://github.com/czynk5tcn2-afk/Tsibec-ai-setup
+git clone https://github.com/Tsibec/Tsibec-ai-setup
 cd Tsibec-ai-setup
 mkdir -p ~/.claude/hooks ~/.claude/skills
 cp hooks/*.py ~/.claude/hooks/ && chmod +x ~/.claude/hooks/*.py
