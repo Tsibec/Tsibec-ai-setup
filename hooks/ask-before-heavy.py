@@ -1,13 +1,9 @@
 #!/usr/bin/env python3
-# Claude Code PreToolUse hook for Bash: deploys, writes to live cloud resources, pushes to public repos,
-# and downloads/installs likely over 300 MB all get a confirmation prompt instead of running straight away.
-# Pure local pattern matching, no model calls.
-#
-# Settings (environment variables, optional):
-#   ASK_PUBLIC_REPOS  comma-separated name fragments of your public repos; a git push whose repo path or
-#                     arguments contain one of them asks first. Example: "MyName-,my-portfolio"
-#   ASK_PROTECT       comma-separated paths that must not be deleted or renamed without asking
-#                     (each path itself, and wiping everything directly inside it). Example: "~/Projects"
+# PreToolUse(Bash)：公开网站的部署、线上数据库/密钥/删除、公开库推送、可能超过 300 MB 的下载/安装命令，弹出来让用户确认。
+# 只拦 ASK_PUBLIC_SITES 里列出的网站部署，其他网站不拦。
+# 克隆和装依赖不拦（多数很小，真大的靠规则让它先问）。纯本地匹配，不调模型。
+# 按环境变量配置（逗号分隔）：ASK_PUBLIC_REPOS 公开库名片段；ASK_PUBLIC_SITES 公开网站目录名片段；
+# ASK_PROTECT 不经询问不能删改名的文件夹（它自己、它的直接子文件夹、整个清空子文件夹）。
 import json, os, re, shlex, sys
 
 HEREDOC = re.compile(r"(?<!<)<<(?!<)-?\s*(['\"]?)([A-Za-z_][\w-]*)\1")
@@ -15,7 +11,12 @@ REDIR = re.compile(r"^\d*(?:&>>?|>>?&?|<&?)")
 WRAPPERS = {"env", "time", "nice", "nohup", "command", "exec", "sudo", "builtin", "noglob", "caffeinate",
             "then", "do", "else", "elif", "if", "while", "until", "{", "!", "cross-env"}
 SHELLS = {"sh", "bash", "zsh", "dash", "fish"}
-PUBLIC_REPOS = tuple(k.strip() for k in os.environ.get("ASK_PUBLIC_REPOS", "").split(",") if k.strip())
+def env_list(name):
+    return [k.strip() for k in os.environ.get(name, "").split(",") if k.strip()]
+
+
+PUBLIC_REPOS = env_list("ASK_PUBLIC_REPOS")
+PUBLIC_SITES = [k.lower() for k in env_list("ASK_PUBLIC_SITES")]
 ML_PKGS = re.compile(r"^(?:torch\w*|tensorflow\w*|jax\w*|transformers|opencv\S*|mlx\S*|vllm)(?:[=<>!~\[].*)?$", re.I)
 
 
@@ -23,7 +24,7 @@ def norm_ci(p):
     return os.path.normpath(p).lower()
 
 
-PROTECT_CI = [norm_ci(os.path.expanduser(k.strip())) for k in os.environ.get("ASK_PROTECT", "").split(",") if k.strip()]
+PROTECT = [norm_ci(os.path.expanduser(k)) for k in env_list("ASK_PROTECT")]
 
 
 def ask(reason):
@@ -32,8 +33,18 @@ def ask(reason):
     sys.exit(0)
 
 
+def is_public_site(cwd, args=()):
+    hay = [norm_ci(cwd)] + [a.lower() for a in args]
+    return any(k in h for k in PUBLIC_SITES for h in hay)
+
+
+def ask_deploy(cwd, args=()):
+    if is_public_site(cwd, args):
+        ask("公开网站部署：先问用户（说明改了什么、版本号），用户在对话里同意这次部署才放行。")
+
+
 def ask_heavy(what):
-    ask(f"{what}: may download a lot. If it's likely over 300 MB, ask the user first and say roughly how big; if it's clearly small, it can go ahead.")
+    ask(f"{what}：可能下载很多。预计超过 300 MB 要先问用户并说明大概多大；确定很小可以放行。")
 
 
 def strip_heredocs(cmd):
@@ -192,11 +203,9 @@ def check_tokens(ws, cur_cwd, depth=0):
                 remote = a
                 break
             if remote == "upstream":
-                ask("Pushing to upstream (the original author's repo): confirm this is intended.")
+                ask("禁止推送到 upstream（原作者仓库）。")
             if any(k.lower() in norm_ci(git_cwd) or any(k.lower() in a.lower() for a in args) for k in PUBLIC_REPOS):
-                ask("Pushing to a public repo: ask the user before every push to a public repo.")
-        if sub == "clone" and not any(a == "--depth" or a.startswith("--depth=") for a in args):
-            ask_heavy("Full git clone (no --depth)")
+                ask("推送公开仓库：推之前必须先问用户。")
         return
 
     if p in ("mv", "rm", "trash", "rmdir", "unlink"):
@@ -221,19 +230,23 @@ def check_tokens(ws, cur_cwd, depth=0):
             j += 1
         check_paths = paths[:-1] if (p == "mv" and not has_target_dir and len(paths) >= 2) else paths
         for a in check_paths:
-            target_ci = norm_ci(resolve(cur_cwd, a))
-            for root in PROTECT_CI:
-                inside = os.path.relpath(target_ci, root).split(os.sep)
-                wipe = len(inside) == 1 and inside[0] in ("*", ".*", "**")
-                if target_ci == root or wipe:
-                    ask("Deleting or renaming a protected folder (ASK_PROTECT): other things depend on this path. Confirm first.")
+            target = resolve(cur_cwd, a)
+            target_ci = norm_ci(target)
+            for root in PROTECT:
+                rel_parts = os.path.relpath(target_ci, root).split(os.sep)
+                is_child_dir = os.path.dirname(target_ci) == root and (
+                    os.path.isdir(target) or any(c in a for c in "*?[")
+                )
+                is_child_wipe = len(rel_parts) == 2 and rel_parts[0] != ".." and rel_parts[1] in ("*", ".*", "**")
+                if target_ci == root or is_child_dir or is_child_wipe:
+                    ask("这个文件夹在 ASK_PROTECT 里，删除或改名前请确认。")
         return
 
     if p == "gh":
         pos = [w for w in rest if not w.startswith("-")]
         if len(pos) >= 2 and pos[0] == "workflow" and pos[1] == "run":
-            if any(re.search(r"deploy", a, re.I) for a in rest):
-                ask("GitHub Actions deploy workflow: this deploys to production. Only with the user's explicit OK.")
+            if any(re.search(r"deploy|部署", a, re.I) for a in rest) and is_public_site(cur_cwd, rest):
+                ask("公开网站的部署工作流：会直接触发线上部署，用户明确同意后才放行。")
         return
 
     if p == "wrangler":
@@ -253,18 +266,18 @@ def check_tokens(ws, cur_cwd, depth=0):
         if (pos[:1] in (["deploy"], ["publish"])
                 or head2 in (("pages", "deploy"), ("pages", "publish"), ("pages", "upload"),
                              ("versions", "deploy"), ("versions", "upload"))):
-            ask("Deploy command: the user approves every deploy (say what changed and which version). Allow only if they approved this one in the conversation.")
+            ask_deploy(cur_cwd, rest)
         if ((head2 == ("d1", "execute") or head3 == ("d1", "migrations", "apply")) and "--remote" in rest) \
                 or pos[:1] == ["delete"] \
                 or head2 in (("secret", "put"), ("secret", "delete"), ("secret", "bulk")) \
                 or head3 in (("r2", "bucket", "delete"), ("kv", "namespace", "delete")):
-            ask("Write to a live Cloudflare database, secret or resource: this changes production. Only with the user's explicit OK.")
+            ask("线上 Cloudflare 数据库/密钥/资源写操作：会直接改动线上环境，用户明确同意后才放行。")
         return
 
     if p in ("netlify", "cf") and "deploy" in rest:
-        ask("Deploy command: the user approves every deploy (say what changed and which version). Allow only if they approved this one in the conversation.")
+        ask_deploy(cur_cwd, rest)
     if p == "vercel" and any(w in ("deploy", "--prod") for w in rest):
-        ask("Deploy command: the user approves every deploy (say what changed and which version). Allow only if they approved this one in the conversation.")
+        ask_deploy(cur_cwd, rest)
 
     if p in ("npm", "pnpm", "yarn", "bun"):
         pkg_cwd, i = cur_cwd, 0
@@ -280,37 +293,31 @@ def check_tokens(ws, cur_cwd, depth=0):
             i += 2 if w in ("--filter", "-F", "--workspace", "-w") else 1
         pos = rest[i:]
         if pos[:1] == ["deploy"] or pos[:2] == ["run", "deploy"]:
-            ask("Deploy command: the user approves every deploy (say what changed and which version). Allow only if they approved this one in the conversation.")
+            ask_deploy(pkg_cwd, rest)
         if pos[:1] in (["exec"], ["dlx"], ["x"]):
             args = pos[1:]
             while args and args[0].startswith("-"):
                 args = args[1:]
             check_tokens(unwrap(args), pkg_cwd, depth + 1)
             return
-        is_full_install = (
-            (p == "yarn" and (not pos or (pos[0] == "install" and all(a.startswith("-") for a in pos[1:]))))
-            or (pos and pos[0] in ("install", "i", "ci") and all(a.startswith("-") for a in pos[1:]))
-        )
-        if is_full_install and not os.path.isdir(os.path.join(pkg_cwd, "node_modules")):
-            ask("Fresh dependency install (no node_modules here yet): often several hundred MB. Ask the user first and say roughly how big.")
         return
 
     if p == "brew":
         if (rest[:1] in (["install"], ["reinstall"]) and "--cask" in rest) \
                 or (rest[:1] == ["upgrade"] and all(a.startswith("-") for a in rest[1:])):
-            ask_heavy("brew cask install / upgrade everything")
+            ask_heavy("brew 装应用/全部升级")
     elif p in ("pip", "pip3") and "install" in rest and any(ML_PKGS.match(a) for a in rest):
-        ask_heavy("pip install of a large machine-learning package")
+        ask_heavy("pip 装大型机器学习包")
     elif p == "uv" and rest[:2] == ["pip", "install"] and any(ML_PKGS.match(a) for a in rest[2:]):
-        ask_heavy("pip install of a large machine-learning package")
+        ask_heavy("pip 装大型机器学习包")
     elif p == "python" and rest[:3] == ["-m", "pip", "install"] and any(ML_PKGS.match(a) for a in rest[3:]):
-        ask_heavy("pip install of a large machine-learning package")
+        ask_heavy("pip 装大型机器学习包")
     elif p in ("ollama", "docker", "podman") and "pull" in rest:
-        ask_heavy("Pulling a model or image")
+        ask_heavy("拉模型/镜像")
     elif p in ("huggingface-cli", "hf") and "download" in rest:
-        ask_heavy("Downloading a model")
+        ask_heavy("下载模型")
     elif (p == "xcodebuild" and "-downloadPlatform" in rest) or (p == "softwareupdate" and ("-i" in rest or "--install" in rest)):
-        ask_heavy("Downloading system components")
+        ask_heavy("下载系统组件")
 
 
 def check_cmd(cmd, start_cwd, depth=0):

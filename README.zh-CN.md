@@ -2,22 +2,24 @@
 
 [English](README.md)
 
-我给 Claude Code 配的规矩、钩子和技能，外加给 Codex 和 Gemini 的同款规矩，让三家做事的方式保持一致。靠它们，我的 AI 助手才会照我真正想要的去做。有用的拿走，其余的按自己习惯改。
+我给 Claude Code 定的规矩、钩子和技能。Codex 和 Gemini 的规矩由同一份正本生成，改一处，三家同步。这就是我日常在用的那套，删掉了个人信息。有用的拿走，其余按自己习惯改。
 
 ## 里面有什么
 
-| 文件夹 | 是什么 | 放到哪里 |
+| 文件 | 是什么 | 放到哪里 |
 |---|---|---|
-| `rules/CLAUDE.md` | 全局规矩：怎么讨论、什么时候先出计划、怎么动手、怎么汇报、什么时候建议换个新对话 | `~/.claude/CLAUDE.md` |
-| `rules/AGENTS.md` | 给 Codex 的同一套规矩，另加一节“修复别越界” | `~/.codex/AGENTS.md` |
-| `rules/GEMINI.md` | 给 Antigravity 里 Gemini 的同一套规矩 | `~/.gemini/config/GEMINI.md` |
-| `hooks/ask-before-heavy.py` | 在 Bash 命令执行前拦一下：部署、写线上 Cloudflare 资源、推送到你的公开库、下载大概超过 300 MB 的东西，都会先问你 | `~/.claude/hooks/` |
-| `hooks/memory-recall.py` | 你每发一条消息：自动调出关键词对得上的记忆笔记，并记下你纠正 Claude 的那些话 | `~/.claude/hooks/` |
-| `settings.example.json` | 怎么打开这两个钩子 | 合并进 `~/.claude/settings.json` |
-| `skills/gpt/` | Claude 通过 Codex CLI 把活交给 GPT：在独立的 git worktree 里改代码、代码审查、批量检查、在本地预览里用浏览器点一遍 | `~/.claude/skills/gpt/` |
-| `skills/gemini/` | Claude 通过 agy CLI 问 Gemini：第二意见、出点子、看图片视频和 PDF、用浏览器点一遍 | `~/.claude/skills/gemini/` |
-| `skills/x-read/` | Claude 不登录也能读 X 的帖子、长串和文章（Articles） | `~/.claude/skills/x-read/` |
-| `notes/` | 我怎么给 AI 写规矩，以及做界面时我会提哪些要求 | 看看就好，不用安装 |
+| `rules/CLAUDE.md` | 规矩正本：怎么沟通、什么时候动手、怎么分工、怎么验收、长任务和文档怎么维护 | `~/.claude/CLAUDE.md` |
+| `rules/AGENTS.md`、`rules/GEMINI.md` | 由正本生成的 Codex、Gemini 版 | `~/.codex/AGENTS.md`、`~/.gemini/config/GEMINI.md` |
+| `rules/gen-global.sh`、`rules/global-heads/` | 生成脚本，和各家独有的头尾 | 和正本放在一起跑 |
+| `hooks/ask-before-heavy.py` | Bash 命令执行前拦一下：部署、线上 Cloudflare 写操作、推公开库、删受保护文件夹、大下载，先问你 | `~/.claude/hooks/` |
+| `hooks/memory-recall.py` | 你发消息时调出关键词对得上的记忆，并记下你纠正它的话 | `~/.claude/hooks/` |
+| `hooks/task-note.py` | 长任务写施工单，对话压缩或恢复后提醒先读 | `~/.claude/hooks/` |
+| `skills/gpt/` | Claude 把活交给 GPT：独立副本里改代码、代码审查、浏览器点验 | `~/.claude/skills/` |
+| `skills/gemini/` | Claude 问 Gemini：第二意见、出点子、看图片视频和 PDF、「优化一百倍」提示词 | 同上 |
+| `skills/broad-research/` | 多角度调研 | 同上 |
+| `skills/colab-operator/` | 用 Google Colab 显卡跑任务，跑完自动关机 | 同上 |
+| `skills/x-post-reader/` | 不登录读 X 的帖子、长串、引用和媒体 | 同上 |
+| `notes/` | 我怎么给 AI 写规矩、做界面会提哪些要求（英文） | 看看就好 |
 
 ## 安装
 
@@ -29,19 +31,29 @@ cp hooks/*.py ~/.claude/hooks/ && chmod +x ~/.claude/hooks/*.py
 cp -R skills/* ~/.claude/skills/
 ```
 
-然后挑你想要的规矩文件复制过去（记得改一下里面指定语言的那一行，我写的是中文），再把 `settings.example.json` 合并进 `~/.claude/settings.json`。在它的 `env` 里，把 `ASK_PUBLIC_REPOS` 设成你公开库名字里的片段，把 `ASK_PROTECT` 设成不经询问绝不能删的文件夹。
+这些命令会覆盖同名文件。规矩文件挑着复制（已有的先备份），再把 `settings.example.json` 合并进 `~/.claude/settings.json`。
+
+改了正本后生成另外两份（会覆盖目标文件）：
+
+```bash
+zsh rules/gen-global.sh ~/.claude/CLAUDE.md ~/.codex/AGENTS.md ~/.gemini/config/GEMINI.md
+```
+
+只给某一家看的行，行尾标 `<!-- 仅Claude -->`，生成时去掉。
 
 ## 需要什么
 
-- Claude Code。
-- GPT 和 Gemini 两个技能需要 macOS 和 zsh，另外要装好并登录 [Codex CLI](https://github.com/openai/codex)（`codex login`），或 Google Antigravity 自带的 `agy`。处理视频要 ffmpeg。如果这些命令不在 PATH 里，设置 `CODEX_BIN` 或 `AGY_BIN`。
-- 钩子和 `x-read` 只需要 Python 3。
+- Claude Code。钩子和读 X 的技能只要 Python 3。
+- GPT、Gemini 两个技能要 macOS 和 zsh，装好并登录 [Codex](https://github.com/openai/codex) 或 Antigravity 自带的 `agy`。脚本默认用桌面 App 里的命令行，装在别处就设 `CODEX_BIN`、`AGY_BIN`。处理视频要 ffmpeg。
+- Colab 技能要 [google-colab-cli](https://github.com/googlecolab/google-colab-cli)，装在 `~/.local/bin/colab`。
+- 规矩里提到的 `~/.claude/本机工具.md` 是你自己的工具清单，按需建。
 
-## 钩子怎么工作
+## 要知道的
 
-- `ask-before-heavy.py` 从不直接拦死命令；它把命令变成一个带理由的确认提示，由你来决定。它只是简单的模式匹配，换个写法的命令可能漏过去，所以把它当安全带，别当锁。
-- `memory-recall.py` 读的是 Claude Code 自己为这个项目建的记忆文件夹。记忆文件要在开头的 frontmatter 里加一行，比如 `triggers: "deploy, wrangler"`，才会被它调出。每条消息最多调 2 条记忆，每条记忆一个对话里只调一次，免得上下文膨胀。你纠正 Claude 的话会记到 `~/.claude/corrections.md`，方便你回头看。
+- `ask-before-heavy.py` 只把命令变成确认提示。它是简单的模式匹配，换个写法可能漏过去，当安全带用，别当锁。拦哪些由几个环境变量决定，见 `settings.example.json`。
+- `memory-recall.py` 只调出开头 frontmatter 里写了 `triggers: "部署, wrangler"` 的记忆。纠正记录在 `~/.claude/纠正记录.md`。
+- 我还有个按三家剩余额度派活的钩子，依赖我自己的额度条，没放进来。思路是每条消息附一行「各家还剩多少」，让 Claude 照着分工。
 
 ## 许可证
 
-MIT。`skills/x-read/x_thread.py` 的作者是 nyanshiba，同样是 MIT；见 `skills/x-read/LICENSE`。
+MIT。`skills/x-post-reader/scripts/x_thread.py` 改自 [nyanshiba/muse-tan](https://github.com/nyanshiba/muse-tan)（MIT），见同目录 `LICENSE`。

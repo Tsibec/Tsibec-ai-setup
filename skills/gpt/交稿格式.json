@@ -5,31 +5,31 @@
   "properties": {
     "changes": {
       "type": "array",
-      "description": "One entry per numbered item in the brief: what was done and which files changed",
+      "description": "按派工单编号，每条一句：做了什么、改了哪个文件",
       "items": {
         "type": "object",
         "additionalProperties": false,
         "required": ["id", "what", "files"],
         "properties": {
-          "id": {"type": "string", "description": "The item number from the brief"},
-          "what": {"type": "string", "description": "What was done, one sentence"},
+          "id": {"type": "string", "description": "派工单里的编号"},
+          "what": {"type": "string", "description": "做了什么，一句话"},
           "files": {"type": "array", "items": {"type": "string"}}
         }
       }
     },
     "checks": {
       "type": "array",
-      "description": "Checks actually run: command and result. Leave out anything not run",
+      "description": "实际跑过的检查：命令和结果。没跑过的不写",
       "items": {"type": "string"}
     },
     "open_issues": {
       "type": "array",
-      "description": "Not done, couldn't be done, unsure, or assumptions made",
+      "description": "没做的、做不到的、拿不准的、自己做的假设",
       "items": {"type": "string"}
     },
     "look_at": {
       "type": "array",
-      "description": "Places to check closely in the browser, the rendered output or a real run",
+      "description": "需要在浏览器、成片或实际运行里重点看的地方",
       "items": {"type": "string"}
     }
   }

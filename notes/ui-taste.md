@@ -6,7 +6,7 @@ The general rules are in CLAUDE.md; these are the details.
 
 - Start with a frontend design skill; polish and review with a design-review skill.
 - A plan names the colors (hex), fonts, layout and principles.
-- Check the plan against `skills/gpt/ui-checklist.md` and turn the items that apply into concrete steps ("show a skeleton screen while loading"). Bring these up proactively; nobody remembers the terms.
+- Check the plan against `skills/gpt/界面体验清单.md` and turn the items that apply into concrete steps ("show a skeleton screen while loading"). Bring these up proactively; nobody remembers the terms.
 - Draw mockups for the real situation: the keyboard covering the bottom half of a phone, the real number of controls.
 - The main screen keeps only the core actions; settings go behind a gear or a second panel.
 

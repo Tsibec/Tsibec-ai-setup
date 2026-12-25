@@ -2,7 +2,9 @@
   "includeCoAuthoredBy": false,
   "env": {
     "ASK_PUBLIC_REPOS": "YourName-,your-public-repo",
-    "ASK_PROTECT": "~/Projects"
+    "ASK_PUBLIC_SITES": "your-site-folder",
+    "ASK_PROTECT": "~/Projects",
+    "TASK_NOTE_ROOT": "~/Projects"
   },
   "hooks": {
     "PreToolUse": [
@@ -12,7 +14,7 @@
           {
             "type": "command",
             "command": "~/.claude/hooks/ask-before-heavy.py",
-            "statusMessage": "Checking for deploys and big downloads"
+            "statusMessage": "检查是不是部署或大流量下载"
           }
         ]
       }
@@ -23,6 +25,18 @@
           {
             "type": "command",
             "command": "~/.claude/hooks/memory-recall.py",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "matcher": "compact|resume",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I ~/.claude/hooks/task-note.py hook",
             "timeout": 5
           }
         ]

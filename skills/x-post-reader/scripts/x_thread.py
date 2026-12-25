@@ -25,6 +25,10 @@ Usage:
   x_thread.py <status-url | post-id> [--json] [--mode thread|post] [--media]
   x_thread.py https://x.com/eris_create_lab/status/1985660000000000000
 
+When syndication cannot serve the start post, the whole read falls back to
+api.fxtwitter.com, a third-party mirror that receives only the post ID. The
+JSON "source" field and the text header say which one answered.
+
 Exit codes: 0 ok, 2 bad target, 3 start post unavailable, 4 fetch failed.
 Debug: X_THREAD_DEBUG=1 appends diagnostics to $X_THREAD_LOG
 (default /tmp/x-thread.log) and the rendered digest to $X_THREAD_RENDER
@@ -49,6 +53,7 @@ USER_AGENT = (
     "(KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
 )
 CDN_HOST = "cdn.syndication.twimg.com"
+FX_HOST = "api.fxtwitter.com"
 MAX_HOPS = 12
 PAGE_ATTEMPTS = 4
 SYND_TIMEOUT = 10
@@ -240,6 +245,7 @@ class KeepAliveHTTPS:
 
 SYND_CLIENT = KeepAliveHTTPS(CDN_HOST, SYND_TIMEOUT)
 PAGE_CLIENT = KeepAliveHTTPS("x.com", PAGE_TIMEOUT)
+FX_CLIENT = KeepAliveHTTPS(FX_HOST, PAGE_TIMEOUT)
 MEDIA_CLIENT = KeepAliveHTTPS("pbs.twimg.com", 60)
 
 MEDIA_ENABLED = False
@@ -590,6 +596,8 @@ class Thread:
         self.start_page_ok = True
         self.uncompleted_longform = 0
         self.media_notes = []
+        self.source = "syndication"
+        self.replies_ok = True
 
 
 def adopt(t: Thread, post: dict, known: set) -> bool:
@@ -778,6 +786,136 @@ def build(start_id: str) -> Thread:
     return t
 
 
+# --- fallback: api.fxtwitter.com (addition in this copy) ----------------------
+# Used only when syndication cannot serve the start post. FxTwitter returns
+# full note text, article blocks and expanded links, so no page is fetched.
+
+
+def fx_fetch(kind: str, post_id: str) -> dict:
+    """GET /2/<kind>/<post_id>. Raise LookupError when it has no such post."""
+    try:
+        status, _headers, body = FX_CLIENT.get(
+            f"/2/{kind}/{post_id}",
+            headers={"user-agent": USER_AGENT, "accept": "application/json"},
+        )
+    except Exception as e:
+        if DIRECT_NETWORK:
+            raise
+        raise LookupError(f"fxtwitter: {type(e).__name__}")
+    if status != 200:
+        raise LookupError(f"fxtwitter: HTTP {status}")
+    try:
+        data = json.loads(body)
+    except ValueError:
+        raise LookupError("fxtwitter: invalid JSON")
+    start = data.get("status") if isinstance(data, dict) else None
+    if not isinstance(start, dict) or str(start.get("id")) != post_id:
+        raise LookupError("fxtwitter: post missing from the response")
+    return data
+
+
+def fx_article_text(article: dict) -> str:
+    """Rebuild an article in order. Code, embedded posts, media captions and
+    link targets live in entityMap, not in the block text."""
+    content = article.get("content") or {}
+    entities = {str(e.get("key")): e.get("value") or {} for e in content.get("entityMap") or []}
+    parts = [f"# {article['title']}"] if article.get("title") else []
+    for b in content.get("blocks") or []:
+        text = (b.get("text") or "").strip()
+        btype = b.get("type") or ""
+        if text and btype.startswith("header"):
+            text = f"## {text}"
+        elif text and btype.endswith("list-item"):
+            text = f"- {text}"
+        for r in b.get("entityRanges") or []:
+            entity = entities.get(str(r.get("key"))) or {}
+            data = entity.get("data") or {}
+            extra = ""
+            if entity.get("type") == "MARKDOWN":
+                extra = data.get("markdown") or ""
+            elif entity.get("type") == "TWEET" and data.get("tweetId"):
+                extra = f"https://x.com/i/status/{data['tweetId']}"
+            elif entity.get("type") == "MEDIA":
+                extra = f"[media] {data.get('caption') or ''}".strip()
+            elif entity.get("type") == "LINK" and data.get("url") and data["url"] not in text:
+                extra = f"({data['url']})"
+            if extra:
+                text = f"{text} {extra}".strip()
+        if text:
+            parts.append(text)
+    if len(parts) < 2 and article.get("preview_text"):
+        parts.append(article["preview_text"])
+    return "\n\n".join(parts)
+
+
+def fx_to_tweet(s: dict) -> dict:
+    """Shape a FxTwitter status like to_tweet() does for syndication."""
+    article = s.get("article") or {}
+    text = s.get("text") or ""
+    is_note = bool(s.get("is_note_tweet"))
+    likes = s.get("likes")
+    quote = s.get("quote") or {}
+    return {
+        "id": str(s["id"]),
+        "author": (s.get("author") or {}).get("screen_name") or "?",
+        "created_at": s.get("created_at"),
+        "favorite_count": likes if isinstance(likes, int) else None,
+        "text": text,
+        "is_note": is_note,
+        "is_article": bool(article),
+        "article_title": article.get("title"),
+        "article_preview": article.get("preview_text"),
+        "full_text": fx_article_text(article) if article else (text if is_note else None),
+        "parent": (s.get("replying_to") or {}).get("status"),
+        "quotes": [fx_to_tweet(quote)] if quote.get("id") else [],
+        "links": [],
+        "media": [
+            {"url": m["url"].split("?")[0], "width": m.get("width"), "height": m.get("height")}
+            for m in (s.get("media") or {}).get("photos") or []
+            if m.get("url")
+        ],
+    }
+
+
+def fx_statuses(items) -> list:
+    return [fx_to_tweet(s) for s in items or [] if s.get("type") == "status"]
+
+
+def build_fx(start_id: str) -> Thread:
+    """Same result as build(), from one thread call and one replies call."""
+    t = Thread(start_id)
+    t.source = "fxtwitter"
+    data = fx_fetch("thread", start_id)
+    chain = {p["id"]: p for p in fx_statuses(data.get("thread") or [data["status"]])}
+    posts = sorted(chain.values(), key=lambda p: id_cmp_key(p["id"]))
+    t.posts = [p for p in posts if p["author"] == posts[0]["author"]]
+    t.ancestors = [p for p in posts if p["author"] != posts[0]["author"]]
+
+    try:
+        others = fx_statuses(fx_fetch("conversation", start_id).get("replies"))
+    except LookupError as e:
+        dlog(str(e))
+        t.replies_ok = False
+        others = []
+    others = [p for p in others if p["id"] not in chain]
+    t.replies = sorted(
+        (p for p in others if p["author"] != t.posts[0]["author"]),
+        key=lambda p: id_cmp_key(p["id"]),
+    )
+    t.excluded = len(others) - len(t.replies)
+
+    seen = set(chain)
+    queue = [(q, p["id"]) for p in t.posts for q in p["quotes"]]
+    while queue:
+        q, quote_of = queue.pop(0)
+        if q["id"] in seen:
+            continue
+        seen.add(q["id"])
+        t.quoted.append({**q, "text": post_text(q), "quote_of": quote_of})
+        queue += [(inner, q["id"]) for inner in q["quotes"]]
+    return t
+
+
 # --- media download (opt-in, --media) ----------------------------------------
 # Photos only: videos and animated GIFs never reach this code (photos_of
 # drops them). Downloads are the small variant; each JSON record also
@@ -871,7 +1009,7 @@ def post_text(p: dict) -> str:
 def render(t: Thread) -> str:
     head = (
         f"[x-thread] @{t.posts[0]['author']} / {len(t.posts)} posts / "
-        f"root={t.posts[0]['id']} / start={t.start_id}"
+        f"root={t.posts[0]['id']} / start={t.start_id} / source={t.source}"
     )
     lines = [head]
     for i, p in enumerate(t.posts):
@@ -908,6 +1046,8 @@ def render(t: Thread) -> str:
             "the replies and long-form completion may be missing. The posts "
             "above come from syndication and are complete as far as they go."
         )
+    if not t.replies_ok:
+        notes.append("the replies could not be fetched, so none are listed.")
     if t.uncompleted_longform:
         notes.append(
             f"{t.uncompleted_longform} long-form post(s) could not be completed "
@@ -964,6 +1104,7 @@ def to_json(t: Thread) -> dict:
         for i, p in enumerate(t.posts)
     )
     return {
+        "source": t.source,
         "start_id": t.start_id,
         "root_id": t.posts[0]["id"] if t.posts else None,
         "author": t.posts[0]["author"] if t.posts else None,
@@ -980,6 +1121,7 @@ def to_json(t: Thread) -> dict:
             "notes_completed": sum(1 for p in t.posts if p.get("full_text")),
             "tco_remaining": len(re.findall(r"https://t\.co/\w+", render(t))),
             "start_page_ok": t.start_page_ok,
+            "replies_ok": t.replies_ok,
             "uncompleted_longform": t.uncompleted_longform,
         },
     }
@@ -993,7 +1135,7 @@ def main(argv=None) -> int:
         "--mode",
         choices=["thread", "post"],
         default="thread",
-        help="thread builds the whole author thread (default). post reads only the one post via syndication, with no page fetch.",
+        help="thread builds the whole author thread (default). post reads only the one post, with no page fetch.",
     )
     ap.add_argument(
         "--direct-network",
@@ -1027,10 +1169,19 @@ def main(argv=None) -> int:
                 print(f"error: direct-network failed: {e}", file=sys.stderr)
                 return 4
             raise
-        if not j or "__status" in j:
-            print(f"error: post {start_id} unavailable via syndication", file=sys.stderr)
-            return 3
-        p = to_tweet(j)
+        source = "syndication"
+        if j and "__status" not in j:
+            p = to_tweet(j)
+        else:
+            source = "fxtwitter"
+            try:
+                p = fx_to_tweet(fx_fetch("status", start_id)["status"])
+            except LookupError as e:
+                print(f"error: post {start_id} unavailable via syndication and {e}", file=sys.stderr)
+                return 3
+            except Exception as e:
+                print(f"error: direct-network failed: {e}", file=sys.stderr)
+                return 4
         media_notes = []
         if MEDIA_ENABLED:
             try:
@@ -1052,14 +1203,14 @@ def main(argv=None) -> int:
                 pd["favorite_count"] = p["favorite_count"]
             if p.get("media_files"):
                 pd["media"] = p["media_files"]
-            print(json.dumps({"posts": [pd]}, ensure_ascii=False, indent=2))
+            print(json.dumps({"source": source, "posts": [pd]}, ensure_ascii=False, indent=2))
         else:
-            print(f"[x-thread] @{p['author']} / 1 post / start={start_id}")
+            print(f"[x-thread] @{p['author']} / 1 post / start={start_id} / source={source}")
             print(f"\n1. {p['id']} · {p.get('created_at') or '?'}{_fav_suffix(p)}")
             print(post_text(p))
             for f in p.get("media_files") or []:
                 print(_media_line(f))
-            if p["is_note"] or p["is_article"]:
+            if (p["is_note"] or p["is_article"]) and not p["full_text"]:
                 print("\n[x-thread] long-form post: text may be truncated in post mode. Use --mode thread for the full text.")
             if media_notes:
                 print("\n[x-thread] notes:")
@@ -1068,9 +1219,12 @@ def main(argv=None) -> int:
         return 0
 
     try:
-        t = build(start_id)
-    except LookupError:
-        print(f"error: start post {start_id} unavailable via syndication", file=sys.stderr)
+        try:
+            t = build(start_id)
+        except LookupError:
+            t = build_fx(start_id)
+    except LookupError as e:
+        print(f"error: start post {start_id} unavailable via syndication and {e}", file=sys.stderr)
         return 3
     except Exception as e:
         if DIRECT_NETWORK:
