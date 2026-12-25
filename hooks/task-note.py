@@ -1,3 +1,4 @@
+#!/usr/bin/env python3
 """本机长任务施工单。只传本会话的路径，不转发文档或聊天正文。"""
 import argparse
 import json

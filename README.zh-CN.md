@@ -44,7 +44,7 @@ zsh rules/gen-global.sh ~/.claude/CLAUDE.md ~/.codex/AGENTS.md ~/.gemini/config/
 ## 需要什么
 
 - Claude Code。钩子和读 X 的技能只要 Python 3。
-- GPT、Gemini 两个技能要 macOS 和 zsh，装好并登录 [Codex](https://github.com/openai/codex) 或 Antigravity 自带的 `agy`。脚本默认用桌面 App 里的命令行，装在别处就设 `CODEX_BIN`、`AGY_BIN`。处理视频要 ffmpeg。
+- GPT、Gemini 两个技能要 macOS 和 zsh，装好并登录 [Codex](https://github.com/openai/codex) 或 Antigravity 自带的 `agy`。脚本默认用桌面 App 里的命令行，装在别处就设 `CODEX_BIN`、`AGY_BIN`。处理视频要 ffmpeg。浏览器点验（`-b`）要 Node.js；Gemini 的还要先在 `agy` 里登记一个名为 `browser` 的 Chrome DevTools MCP。
 - Colab 技能要 [google-colab-cli](https://github.com/googlecolab/google-colab-cli)，装在 `~/.local/bin/colab`。
 - 规矩里提到的 `~/.claude/本机工具.md` 是你自己的工具清单，按需建。
 

@@ -44,7 +44,7 @@ A line ending in `<!-- 仅Claude -->` ("Claude only") is left out of the generat
 ## Requirements
 
 - Claude Code. The hooks and the X reader only need Python 3.
-- The GPT and Gemini skills need macOS, zsh and a signed-in [Codex](https://github.com/openai/codex) or Antigravity's `agy`. The scripts default to the command line inside the desktop apps; set `CODEX_BIN` or `AGY_BIN` otherwise. Video needs ffmpeg.
+- The GPT and Gemini skills need macOS, zsh and a signed-in [Codex](https://github.com/openai/codex) or Antigravity's `agy`. The scripts default to the command line inside the desktop apps; set `CODEX_BIN` or `AGY_BIN` otherwise. Video needs ffmpeg. The browser click-through (`-b`) needs Node.js, and for Gemini a Chrome DevTools MCP registered in `agy` under the name `browser`.
 - The Colab skill needs [google-colab-cli](https://github.com/googlecolab/google-colab-cli) at `~/.local/bin/colab`.
 - `~/.claude/本机工具.md`, mentioned in the rules, is your own list of installed tools; create it if you want it.
 

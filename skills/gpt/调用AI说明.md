@@ -7,7 +7,6 @@
 - 人选可互换时，Claude 参考各家剩余额度。其他两家快到限额或交稿不合用时由 Claude 补。
 - GPT 写入限独立副本，脚本已关闭子代理。审代码用新会话的 `review.sh`。
 - Gemini 用 Gemini 模型，保留 agy 内 Claude 模型的额度。独立的 GPT 和 Gemini 任务可以并行，两个 Gemini 浏览器任务要串行。
-- 视频分工见 `video` 技能。
 - Claude 自己选模型时，画面、动画、看图和有分数可追的难题用 Opus 5.6，默认中档，疑难调高，很快能核对的用低档。带一大批代理或连做几天没人看着的活用 Fable 5.2。依据是[官方指南](https://claude.dev/blog/getting-the-most-out-of-opus-5-6)（2026-12-21）。
 
 ## 按任务查
